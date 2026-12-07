@@ -20,6 +20,13 @@
         <div class="whoami"><span id="who"></span></div>
       </div>
     </header>
+    <!-- SEARCH START -->
+    <div class="searchwrap" id="searchWrap" role="search">
+      <input id="searchBox" class="searchbox" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search clients or emails..." aria-label="Search clients or emails">
+      <button class="searchclear" id="searchClear" type="button" aria-label="Clear search" hidden>&times;</button>
+    </div>
+    <div id="searchResults" hidden aria-live="polite"></div>
+    <!-- SEARCH END -->
     <div class="stats" id="stats" aria-live="polite"></div>
     <div class="tools"><button class="btn" id="copyAll" type="button">Copy open list</button></div>
     <div id="sections"></div>

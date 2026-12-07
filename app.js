@@ -214,6 +214,110 @@
     });
     copy(lines.length ? "Dr. Pool open items\n" + lines.join("\n") : "Nothing open.", "Open list copied");
   });
+  /* SEARCH START */
+  // Look-up filter: searches every tab, open and done. Matches all typed words (any order, partial, no accents/case).
+  // Local items come from the page's own data; older done items (not loaded by get_inbox_board) come from the
+  // search_inbox_board() function when it exists (see supabase/search_inbox_board.sql). Without it, search still works
+  // on everything the board loaded, and says so.
+  var SEARCH_CAP = 50, SEARCH_MIN_REMOTE = 2;
+  function sFold(s) {
+    var out = "", str = String(s == null ? "" : s);
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charAt(i), f = c.normalize ? c.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase() : c.toLowerCase();
+      out += f.length === 1 ? f : c;
+    }
+    return out;
+  }
+  function sWords(q) { return sFold(q).split(/\s+/).filter(Boolean).slice(0, 8); }
+  function sHay(it) {
+    return sFold([it.id, it.title, it.detail, it.status_note, it.contact_email, it.assigned_to, it.done_by,
+      Array.isArray(it.tags) ? it.tags.join(" ") : "", it.amount != null ? String(it.amount) : "", it.customer_name, it.account_no].join(" "));
+  }
+  function sMatch(it, words) {
+    if (!words.length) return false;
+    var h = sHay(it);
+    for (var i = 0; i < words.length; i++) if (h.indexOf(words[i]) < 0) return false;
+    return true;
+  }
+  function sBucket(key) {
+    var list = typeof BUCKETS !== "undefined" ? BUCKETS : [];
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return { key: key, label: key || "Other", accent: "var(--c-misc)" };
+  }
+  function sHighlight(root, words) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (tn) {
+      var text = tn.nodeValue, f = sFold(text), marks = [];
+      words.forEach(function (w) { var p = 0, k; while ((k = f.indexOf(w, p)) >= 0) { marks.push([k, k + w.length]); p = k + w.length; } });
+      if (!marks.length) return;
+      marks.sort(function (x, y) { return x[0] - y[0]; });
+      var merged = [marks[0]];
+      for (var i = 1; i < marks.length; i++) { var l = merged[merged.length - 1]; if (marks[i][0] <= l[1]) l[1] = Math.max(l[1], marks[i][1]); else merged.push(marks[i]); }
+      var frag = document.createDocumentFragment(), pos = 0;
+      merged.forEach(function (m) {
+        if (m[0] > pos) frag.appendChild(document.createTextNode(text.slice(pos, m[0])));
+        var mk = document.createElement("mark"); mk.className = "sr-hit"; mk.textContent = text.slice(m[0], m[1]); frag.appendChild(mk); pos = m[1];
+      });
+      if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  }
+  var sQuery = "", sRemote = [], sRemoteMore = false, sRemoteState = "idle", sSeq = 0, sTimer = null;
+  function searchRefresh() {
+    var host = $("searchResults"); if (!host) return;
+    var words = sWords(sQuery), app = $("app");
+    $("searchClear").hidden = !$("searchBox").value;
+    if (!words.length) { host.hidden = true; host.textContent = ""; app.classList.remove("searching"); return; }
+    app.classList.add("searching"); host.hidden = false;
+    var byId = {}, all = [];
+    items.forEach(function (it) { if (sMatch(it, words)) { byId[it.id] = 1; all.push(it); } });
+    sRemote.forEach(function (it) { if (!byId[it.id]) { byId[it.id] = 1; all.push(it); } });
+    all.sort(function (a, b) { return ts(b.at) - ts(a.at); });
+    var more = sRemoteMore || all.length > SEARCH_CAP, shown = all.slice(0, SEARCH_CAP);
+    host.textContent = "";
+    if (!shown.length) host.appendChild(el("div", "sr-empty", sRemoteState === "loading" ? "Searching..." : "No matches"));
+    else {
+      var ul = el("ul");
+      shown.forEach(function (it) {
+        var b = sBucket(it.bucket), li = row(it, it.done ? "var(--chalk-dim)" : b.accent), m = li.querySelector(".meta");
+        var tag = el("span", "sr-tag" + (it.done ? " sr-done" : ""), b.label + " · " + (it.done ? "done" : "open"));
+        if (m) m.insertBefore(tag, m.firstChild);
+        sHighlight(li.querySelector(".main"), words);
+        ul.appendChild(li);
+      });
+      host.appendChild(ul);
+    }
+    var note = more ? "Showing first " + SEARCH_CAP + ". Type more words to narrow it down." : shown.length ? shown.length + (shown.length === 1 ? " match" : " matches") : "";
+    if (sRemoteState === "loading" && shown.length) note += (note ? " " : "") + "Checking older items...";
+    if (sRemoteState === "unavailable") note += (note ? " " : "") + "Searching open items and the last 7 days of done items only.";
+    if (note) host.insertBefore(el("p", "sr-note", note), host.firstChild);
+  }
+  function searchRemote(q, seq) {
+    if (sFold(q).replace(/\s+/g, "").length < SEARCH_MIN_REMOTE) { sRemote = []; sRemoteMore = false; sRemoteState = "idle"; return; }
+    sRemoteState = "loading";
+    sb.rpc("search_inbox_board", { p_q: q }).then(function (r) {
+      if (seq !== sSeq) return;
+      if (r.error || !r.data) { sRemote = []; sRemoteMore = false; sRemoteState = "unavailable"; }
+      else { sRemote = Array.isArray(r.data.items) ? r.data.items : []; sRemoteMore = !!r.data.more; sRemoteState = "ok"; }
+      searchRefresh();
+    }, function () { if (seq !== sSeq) return; sRemoteState = "unavailable"; searchRefresh(); });
+  }
+  function searchRun() {
+    var q = $("searchBox").value.trim(); sSeq++; sQuery = q; sRemote = []; sRemoteMore = false; sRemoteState = "idle";
+    if (sWords(q).length) searchRemote(q, sSeq);
+    searchRefresh();
+  }
+  function searchClear() { $("searchBox").value = ""; clearTimeout(sTimer); searchRun(); }
+  $("searchBox").addEventListener("input", function () { clearTimeout(sTimer); $("searchClear").hidden = !this.value; sTimer = setTimeout(searchRun, 150); });
+  $("searchBox").addEventListener("keydown", function (e) { if (e.key === "Escape") { searchClear(); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && sQuery && !(dlg && dlg.open)) searchClear(); });
+  $("searchClear").addEventListener("click", function () { searchClear(); $("searchBox").focus(); });
+  // keep results in step with check-offs, assigns and the minute refresh (they all call render())
+  var renderBase = render;
+  render = function () { renderBase(); searchRefresh(); };
+  /* SEARCH END */
+
   $("who").textContent = myName ? "Checking off as " + myName : "";
   $("who").addEventListener("click", askName);
   $("app").hidden = false;

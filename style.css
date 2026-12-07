@@ -188,3 +188,5 @@ li.item.quietpay:not(.fresh) { opacity: .9; }
 .sr-tag.sr-done { color: var(--chalk-dim); border-color: var(--chalk-dim); border-style: dashed; }
 mark.sr-hit { background: #ffe28a; color: inherit; border-radius: 3px; padding: 0 1px; }
 /* SEARCH END */
+
+.tabs .alltab { grid-column: 1 / -1; }

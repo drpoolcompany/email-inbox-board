@@ -167,7 +167,7 @@
     if (lists.__other.length) tabs.push(OTHER);
     // payments: pinned key receipts first, quiet rest after (each newest first)
     lists.payments = lists.payments.filter(keyPayment).concat(lists.payments.filter(function (i) { return !keyPayment(i); }));
-    if (!tabs.some(function (t) { return t.key === activeTab; })) activeTab = "action";
+    if (activeTab !== "__all" && !tabs.some(function (t) { return t.key === activeTab; })) activeTab = "action";
     var bar = el("div", "tabs"); bar.setAttribute("role", "tablist");
     tabs.forEach(function (b) {
       var list = lists[b.key], fc = list.filter(isFresh).length;
@@ -178,14 +178,20 @@
       top.appendChild(el("span", "tab-count" + (list.length ? "" : " zero"), String(list.length)));
       if (fc) top.appendChild(el("span", "newtag tab-new", "NEW"));
       t.appendChild(top); t.appendChild(el("span", "tab-hint", b.hint));
-      t.addEventListener("click", function () { activeTab = b.key; try { localStorage.setItem("drpool-board-tab", b.key); } catch (e) {} render(); });
+      t.addEventListener("click", function () { activeTab = (activeTab === b.key) ? "__all" : b.key; try { localStorage.setItem("drpool-board-tab", activeTab); } catch (e) {} render(); });
       bar.appendChild(t);
     });
+    var allBtn = el("button", "tab alltab" + (activeTab === "__all" ? " on" : "")); allBtn.type = "button"; allBtn.setAttribute("aria-pressed", activeTab === "__all" ? "true" : "false");
+    allBtn.title = "Show every tab as one scrolling list. Tap a tab again to do the same.";
+    var atop = el("span", "tab-top"); atop.appendChild(el("span", "tab-label", "All in one list")); atop.appendChild(el("span", "tab-count", String(open.length)));
+    allBtn.appendChild(atop); allBtn.appendChild(el("span", "tab-hint", "Scroll through everything. Tap a tab to go back."));
+    allBtn.addEventListener("click", function () { activeTab = activeTab === "__all" ? "action" : "__all"; try { localStorage.setItem("drpool-board-tab", activeTab); } catch (e) {} render(); });
+    bar.appendChild(allBtn);
     host.appendChild(bar);
     tabs.forEach(function (b) {
       var list = lists[b.key];
       if (b.key === "payments" && list.length) { var t = 0; list.forEach(function (i) { t += Number(i.amount) || 0; }); payOpen = t; }
-      if (b.key !== activeTab) return;
+      if (activeTab !== "__all" && b.key !== activeTab) return;
       var sec = el("section"); sec.style.setProperty("--accent", b.accent); sec.setAttribute("role", "tabpanel");
       var h = el("h2"); h.appendChild(el("span", null, b.label)); h.appendChild(el("span", "count", list.length ? list.length + " open" : ""));
       if (b.sum && list.length) h.appendChild(el("span", "sum", "total " + money(payOpen)));

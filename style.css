@@ -151,3 +151,24 @@ dialog.assign h3 { margin: 0 0 4px; font: 400 30px/1.1 var(--font-display); }
 dialog.assign label { display: block; font-family: var(--font-label); color: var(--chalk-dim); }
 dialog.assign textarea { width: 100%; margin-top: 4px; font: inherit; font-family: var(--font-body); padding: 6px 8px; border: 2px solid var(--chalk-dim); border-radius: 8px; background: #fff; color: var(--chalk); }
 .assign-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* tabs (Action first; Payments pins NMI settlement and AvidXchange, everything else there stays quiet) */
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 18px 0 0; }
+.tab { text-align: left; border: 2px dashed var(--chalk-dim); border-radius: 10px; padding: 6px 10px 7px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tab:hover { border-color: var(--chalk); background: rgba(35,48,43,.07); }
+.tab.on { border-style: solid; border-color: var(--accent); background: var(--board-deep); box-shadow: 0 3px 0 var(--accent); }
+.tab-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.tab-label { font: 400 22px/1.1 var(--font-display); color: var(--accent); }
+.tab-count { font-family: var(--font-label); font-size: 17px; padding: 0 8px; border-radius: 12px; background: var(--accent); color: var(--board-deep); }
+.tab-count.zero { background: transparent; color: var(--chalk-dim); border: 1px solid var(--chalk-dim); }
+.tab-new { font-size: 13px; padding: 0 6px; }
+.tab-hint { font-family: var(--font-label); font-size: 13px; line-height: 1.15; color: var(--chalk-dim); letter-spacing: .02em; }
+.tabnote { margin: 0 0 4px; font-family: var(--font-label); font-size: 16px; color: var(--chalk-dim); }
+section { margin-top: 18px; }
+li.item.keypay { border: 2px solid var(--accent); border-radius: 10px; background: rgba(29,122,70,.08); padding: 10px 8px; margin: 6px 0; }
+li.item.keypay .title { font-weight: 700; }
+.keytag { color: var(--board-deep); background: var(--accent); border-radius: 12px; padding: 0 9px; font-weight: 700; }
+li.item.quietpay .title { font-size: 18px; }
+li.item.quietpay .amt { font-size: 20px; color: var(--chalk-dim); }
+li.item.quietpay:not(.fresh) { opacity: .9; }
+@media (max-width: 520px) { .tabs { grid-template-columns: repeat(2, 1fr); } .tab-label { font-size: 19px; } }

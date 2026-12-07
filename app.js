@@ -7,17 +7,30 @@
   var SUPABASE_KEY = "sb_publishable_hYJ-gUit_qv0jQEZZC7dhw_4Kjl65i6"; // public key; data is protected by RLS
   var TZ = "America/New_York";
   var FRESH_MS = 60 * 60 * 1000;
+  // Tab order, left to right. Keys match the chalkboard_items.bucket values (no data migration).
   var BUCKETS = [
-    { key: "action", label: "Needs action", accent: "var(--c-action)" },
-    { key: "payments", label: "Payments received", accent: "var(--c-pay)", sum: true },
-    { key: "approved", label: "Estimates approved", accent: "var(--c-ok)" },
-    { key: "pending", label: "Estimates pending / questions", accent: "var(--c-ask)" },
-    { key: "leads", label: "New service requests & leads", accent: "var(--c-lead)" },
-    { key: "cancel", label: "Cancellations", accent: "var(--c-cancel)", always: true },
-    { key: "complaints", label: "Complaints / service concerns", accent: "var(--c-warn)", always: true },
-    { key: "admin", label: "Contracts & property-management admin", accent: "var(--c-admin)" },
-    { key: "suppliers", label: "Suppliers, vendors & internal", accent: "var(--c-misc)" }
+    { key: "action", label: "Action", hint: "Someone asks us to do something and no other tab fits", accent: "var(--c-action)" },
+    { key: "leads", label: "New requests & leads", hint: "New service requests, quote asks, prospects", accent: "var(--c-lead)" },
+    { key: "pending", label: "Estimates pending", hint: "Estimates sent, questions or revisions, no yes yet", accent: "var(--c-ask)" },
+    { key: "payments", label: "Payments", hint: "All receipts. NMI and AvidXchange are pinned on top", accent: "var(--c-pay)", sum: true },
+    { key: "approved", label: "Approved", hint: "Customer said yes: approved estimates, signed agreements", accent: "var(--c-ok)" },
+    { key: "complaints", label: "Complaints", hint: "Service concerns and unhappy customers", accent: "var(--c-warn)" },
+    { key: "cancel", label: "Cancellations", hint: "Customers ending or pausing service", accent: "var(--c-cancel)" },
+    { key: "suppliers", label: "Suppliers", hint: "Vendor orders, invoices, supplier and internal notes", accent: "var(--c-misc)" },
+    { key: "admin", label: "Admin", hint: "Contracts, insurance, taxes, property-management admin", accent: "var(--c-admin)" }
   ];
+  var OTHER = { key: "__other", label: "Other", hint: "Anything that does not match a tab", accent: "var(--c-misc)" };
+  // Payments that must stand out at the top of the Payments tab: the NMI settlement report and AvidXchange approvals.
+  function keyPayment(it) {
+    if (it.bucket !== "payments") return "";
+    var t = (it.title || "") + " " + (it.id || "");
+    if (/avidxchange/i.test(t)) return "AvidXchange approval";
+    if (/\bnmi\b/i.test(t) && /settle/i.test(t)) return "NMI settlement";
+    return "";
+  }
+  var activeTab = "";
+  try { activeTab = localStorage.getItem("drpool-board-tab") || ""; } catch (e) {}
+
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   var myName = "", items = [], meta = null, people = ["Office","Daniel","David","Juliana","Malu","Aldo","Geffet"];
@@ -110,7 +123,8 @@
   /* ---------- render ---------- */
   function row(it, accent) {
     var fresh = isFresh(it);
-    var li = el("li", "item" + (it.done ? " done" : "") + (fresh ? " fresh" : ""));
+    var kp = keyPayment(it);
+    var li = el("li", "item" + (it.done ? " done" : "") + (fresh ? " fresh" : "") + (kp ? " keypay" : (it.bucket === "payments" ? " quietpay" : "")));
     li.style.setProperty("--accent", accent);
     var cb = el("button", "check"); cb.type = "button"; cb.setAttribute("role", "checkbox");
     cb.setAttribute("aria-checked", it.done ? "true" : "false"); cb.setAttribute("aria-label", (it.done ? "Reopen: " : "Mark done: ") + it.title);
@@ -121,6 +135,7 @@
     main.appendChild(ttl);
     if (it.detail) main.appendChild(el("div", "detail", it.detail));
     var m = el("div", "meta");
+    if (kp) m.appendChild(el("span", "keytag", kp));
     if (fresh) m.appendChild(el("span", "newtag", "NEW"));
     m.appendChild(el("span", null, fmtTime(it.at)));
     if (Array.isArray(it.tags) && it.tags.length) m.appendChild(el("span", null, "Tagged: " + it.tags.join(", ")));
@@ -144,13 +159,38 @@
     var done = items.filter(function (i) { return i.done; }).sort(function (a, b) { return ts(b.done_at) - ts(a.done_at); });
     var host = $("sections"); host.textContent = ""; var payOpen = 0;
     var known = BUCKETS.map(function (b) { return b.key; });
-    BUCKETS.concat([{ key: "__other", label: "Other", accent: "var(--c-misc)" }]).forEach(function (b) {
-      var list = open.filter(function (i) { return b.key === "__other" ? known.indexOf(i.bucket) < 0 : i.bucket === b.key; });
-      if (!list.length && !b.always) return;
-      var sec = el("section"); sec.style.setProperty("--accent", b.accent);
+    var tabs = BUCKETS.slice();
+    var lists = {};
+    tabs.concat([OTHER]).forEach(function (b) {
+      lists[b.key] = open.filter(function (i) { return b.key === "__other" ? known.indexOf(i.bucket) < 0 : i.bucket === b.key; });
+    });
+    if (lists.__other.length) tabs.push(OTHER);
+    // payments: pinned key receipts first, quiet rest after (each newest first)
+    lists.payments = lists.payments.filter(keyPayment).concat(lists.payments.filter(function (i) { return !keyPayment(i); }));
+    if (!tabs.some(function (t) { return t.key === activeTab; })) activeTab = "action";
+    var bar = el("div", "tabs"); bar.setAttribute("role", "tablist");
+    tabs.forEach(function (b) {
+      var list = lists[b.key], fc = list.filter(isFresh).length;
+      var t = el("button", "tab" + (b.key === activeTab ? " on" : "") + (fc ? " hasnew" : "")); t.type = "button";
+      t.setAttribute("role", "tab"); t.setAttribute("aria-selected", b.key === activeTab ? "true" : "false"); t.title = b.hint;
+      t.style.setProperty("--accent", b.accent);
+      var top = el("span", "tab-top"); top.appendChild(el("span", "tab-label", b.label));
+      top.appendChild(el("span", "tab-count" + (list.length ? "" : " zero"), String(list.length)));
+      if (fc) top.appendChild(el("span", "newtag tab-new", "NEW"));
+      t.appendChild(top); t.appendChild(el("span", "tab-hint", b.hint));
+      t.addEventListener("click", function () { activeTab = b.key; try { localStorage.setItem("drpool-board-tab", b.key); } catch (e) {} render(); });
+      bar.appendChild(t);
+    });
+    host.appendChild(bar);
+    tabs.forEach(function (b) {
+      var list = lists[b.key];
+      if (b.key === "payments" && list.length) { var t = 0; list.forEach(function (i) { t += Number(i.amount) || 0; }); payOpen = t; }
+      if (b.key !== activeTab) return;
+      var sec = el("section"); sec.style.setProperty("--accent", b.accent); sec.setAttribute("role", "tabpanel");
       var h = el("h2"); h.appendChild(el("span", null, b.label)); h.appendChild(el("span", "count", list.length ? list.length + " open" : ""));
-      if (b.sum && list.length) { var t = 0; list.forEach(function (i) { t += Number(i.amount) || 0; }); payOpen = t; h.appendChild(el("span", "sum", "total " + money(t))); }
+      if (b.sum && list.length) h.appendChild(el("span", "sum", "total " + money(payOpen)));
       sec.appendChild(h);
+      sec.appendChild(el("p", "tabnote", b.hint));
       if (!list.length) sec.appendChild(el("p", "none", "None"));
       else { var ul = el("ul"); list.forEach(function (i) { ul.appendChild(row(i, b.accent)); }); sec.appendChild(ul); }
       host.appendChild(sec);

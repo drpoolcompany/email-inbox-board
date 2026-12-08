@@ -28,8 +28,7 @@
     if (/\bnmi\b/i.test(t) && /settle/i.test(t)) return "NMI settlement";
     return "";
   }
-  var activeTab = "";
-  try { activeTab = localStorage.getItem("drpool-board-tab") || ""; } catch (e) {}
+  var activeTab = "__all";   // default: one scrolling list; tabs are optional filters
 
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -68,6 +67,43 @@
       render();
     }).finally(function () { loading = false; });
   }
+  /* ---------- tag filter (top right) ---------- */
+  var TAGMAP = { Daniel: ["daniel"], David: ["david"], Malu: ["malu", "ma"], Juliana: ["juliana", "ju"] };
+  var tagSel = "";
+  function matchTag(it) {
+    if (!tagSel) return true;
+    var keys = TAGMAP[tagSel] || [tagSel.toLowerCase()];
+    var tg = (Array.isArray(it.tags) ? it.tags : []).map(function (t) { return String(t).toLowerCase().trim(); });
+    var as = String(it.assigned_to || "").toLowerCase().trim();
+    return keys.some(function (k) { return tg.indexOf(k) >= 0 || as === k; });
+  }
+  function drawTagFilter() {
+    var host = $("tagFilter");
+    if (!host) {
+      host = el("div", "tagfilter"); host.id = "tagFilter"; host.setAttribute("role", "group"); host.setAttribute("aria-label", "Filter by tag");
+      var hd = document.querySelector("header > div"); if (hd) hd.insertBefore(host, hd.firstChild);
+    }
+    host.textContent = "";
+    ["", "Daniel", "David", "Malu", "Juliana"].forEach(function (n) {
+      var b = el("button", "tfchip" + (tagSel === n ? " on" : ""), n || "Everyone"); b.type = "button"; b.setAttribute("aria-pressed", tagSel === n ? "true" : "false");
+      b.addEventListener("click", function () { tagSel = (tagSel === n) ? "" : n; render(); });
+      host.appendChild(b);
+    });
+  }
+  /* ---------- check-off: replied = no question; not replied = "are you sure?" ---------- */
+  var cdlg = null;
+  function confirmDone(it, yes) {
+    if (!cdlg) {
+      cdlg = document.createElement("dialog"); cdlg.className = "assign";
+      cdlg.innerHTML = '<form method="dialog"><h3>Are you sure?</h3><p class="assign-what"></p><p>We don\u2019t see a reply to this email. Mark it done anyway?</p>' +
+        '<div class="assign-actions"><button class="btn" value="cancel" type="submit">No, keep it</button><button class="btn person current" id="cdYes" type="button">Yes, it\u2019s done</button></div></form>';
+      document.body.appendChild(cdlg);
+    }
+    cdlg.querySelector(".assign-what").textContent = it.title;
+    var y = cdlg.querySelector("#cdYes"), y2 = y.cloneNode(true); y.parentNode.replaceChild(y2, y);
+    y2.addEventListener("click", function () { cdlg.close(); yes(); });
+    if (cdlg.showModal) cdlg.showModal(); else cdlg.setAttribute("open", "");
+  }
   function askName() {
     var n = window.prompt("Your name (shows who checked it off):", myName || "");
     if (n == null) return null; n = n.trim().slice(0, 40); if (!n) return null;
@@ -75,6 +111,10 @@
     $("who").textContent = "Checking off as " + n; return n;
   }
   function toggle(it) {
+    if (!it.done && !it.replied_at) { confirmDone(it, function () { doToggle(it); }); return; }
+    doToggle(it);
+  }
+  function doToggle(it) {
     var nowDone = !it.done;
     var by = myName || (nowDone ? askName() : "");
     if (nowDone && !by) return;
@@ -155,8 +195,9 @@
     return li;
   }
   function render() {
-    var open = items.filter(function (i) { return !i.done; }).sort(function (a, b) { return ts(b.at) - ts(a.at); });
+    var open = items.filter(function (i) { return !i.done && matchTag(i); }).sort(function (a, b) { return ts(b.at) - ts(a.at); });
     var done = items.filter(function (i) { return i.done; }).sort(function (a, b) { return ts(b.done_at) - ts(a.done_at); });
+    drawTagFilter();
     var host = $("sections"); host.textContent = ""; var payOpen = 0;
     var known = BUCKETS.map(function (b) { return b.key; });
     var tabs = BUCKETS.slice();

@@ -190,3 +190,8 @@ mark.sr-hit { background: #ffe28a; color: inherit; border-radius: 3px; padding: 
 /* SEARCH END */
 
 .tabs .alltab { grid-column: 1 / -1; }
+
+/* tag filter (top right) */
+.tagfilter { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
+.tfchip { font: inherit; font-size: 17px; padding: 4px 12px; min-height: 36px; border-radius: 16px; border: 2px solid var(--chalk-dim); background: transparent; color: var(--chalk); cursor: pointer; }
+.tfchip.on { background: var(--c-lead); color: var(--board-deep); border-color: var(--c-lead); font-weight: 700; }

@@ -12,11 +12,11 @@
     { key: "action", label: "Action", hint: "Someone asks us to do something and no other tab fits", accent: "var(--c-action)" },
     { key: "leads", label: "New requests & leads", hint: "New service requests, quote asks, prospects", accent: "var(--c-lead)" },
     { key: "pending", label: "Estimates pending", hint: "Estimates sent, questions or revisions, no yes yet", accent: "var(--c-ask)" },
-    { key: "payments", label: "Payments", hint: "All receipts. NMI and AvidXchange are pinned on top", accent: "var(--c-pay)", sum: true },
     { key: "approved", label: "Approved", hint: "Customer said yes: approved estimates, signed agreements", accent: "var(--c-ok)" },
-    { key: "complaints", label: "Complaints", hint: "Service concerns and unhappy customers", accent: "var(--c-warn)" },
     { key: "cancel", label: "Cancellations", hint: "Customers ending or pausing service", accent: "var(--c-cancel)" },
+    { key: "complaints", label: "Complaints", hint: "Service concerns and unhappy customers", accent: "var(--c-warn)" },
     { key: "suppliers", label: "Suppliers", hint: "Vendor orders, invoices, supplier and internal notes", accent: "var(--c-misc)" },
+    { key: "payments", label: "Payments", hint: "All receipts. NMI and AvidXchange are pinned on top", accent: "var(--c-pay)", sum: true },
     { key: "admin", label: "Admin", hint: "Contracts, insurance, taxes, property-management admin", accent: "var(--c-admin)" }
   ];
   var OTHER = { key: "__other", label: "Other", hint: "Anything that does not match a tab", accent: "var(--c-misc)" };
